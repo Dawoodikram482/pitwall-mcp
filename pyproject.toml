@@ -1,6 +1,6 @@
 [project]
 name = "pitwall-mcp"
-version = "0.0.0"
+version = "0.1.0"
 description = "Pit Wall: MCP server with typed tools over F1 session data"
 readme = "README.md"
 license = "MIT"
@@ -9,12 +9,20 @@ authors = [{ name = "Dawoodikram482" }]
 keywords = ["formula-1", "f1", "mcp", "model-context-protocol", "postgres", "python", "uv"]
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.143.0",
-    "uvicorn[standard]>=0.54.0",
+    "agent-core",
+    "anyio>=4.15.1",
+    "mcp>=2.3.0",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.13.0",
+    "sqlalchemy>=2.1.9",
 ]
 
 [project.scripts]
 pitwall-mcp = "pitwall_mcp.__main__:main"
+
+[tool.uv.sources]
+# Shared settings, logging and tracing for every Agent Avenger service; pinned to a release.
+agent-core = { git = "https://github.com/Dawoodikram482/agent-core", tag = "v0.2.1" }
 
 [dependency-groups]
 dev = [
@@ -25,6 +33,7 @@ dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.0",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [build-system]
@@ -40,8 +49,8 @@ lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }
 typecheck = { cmd = "mypy", help = "Type-check with mypy --strict" }
 test = { cmd = "pytest", help = "Run tests with coverage (fails below 80%)" }
 check = { sequence = ["lint", "typecheck", "test"], help = "Everything CI runs" }
-run = { cmd = "python -m pitwall_mcp", help = "Start the service" }
-dev = { cmd = "uvicorn pitwall_mcp.api.app:create_app --factory --reload", help = "Start with auto-reload" }
+run = { cmd = "pitwall-mcp --http", help = "Serve streamable HTTP on http://127.0.0.1:8000/mcp" }
+inspect = { cmd = "npx -y @modelcontextprotocol/inspector uv run pitwall-mcp", help = "Open MCP Inspector on the stdio server (needs Node.js)" }
 hooks = { cmd = "pre-commit install", help = "Install the git pre-commit hooks" }
 
 # ---------------------------------------------------------------------------
@@ -99,6 +108,7 @@ warn_unreachable = true
 # Pytest and coverage
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
+markers = ["postgres: needs the fixture database (TEST_DATABASE_URL or Docker); skipped otherwise"]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--cov", "--cov-report=term-missing"]
 xfail_strict = true

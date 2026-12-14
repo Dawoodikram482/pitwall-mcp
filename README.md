@@ -14,26 +14,78 @@ agent) typed, read-only tools over the session data that
 
 | Story | What | State |
 | --- | --- | --- |
-| PW-11 | Data tools: sessions, results, stints, gap history, driver comparison | In progress |
+| PW-11 | Data tools: sessions, results, stints, gap history, driver comparison | Done (0.1.0) |
 | PW-12, PW-13 | Resources and a debrief prompt; publishing to PyPI and GHCR | Next |
+
+## Tools
+
+All tools are read-only (`readOnlyHint`), return typed JSON (an output schema per tool) and take
+drivers as a number (`"44"`) or a three-letter code (`"HAM"`, any case).
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `list_sessions` | `year`, `event` (name, country or circuit), `session_name`, `limit` (max 50) | Sessions newest first, with `session_key`, and whether the list was cut |
+| `get_results` | `session_key` | Classification with grid, gap to the winner and status; safety car and VSC periods |
+| `get_stints` | `session_key`, optional `driver` | Tyre stints (compound, laps, tyre age) and pit stops per driver |
+| `gap_history` | `session_key`, `driver`, optional `reference_driver`, `from_lap`, `to_lap` | Per lap: position, gap to the leader or the reference, lap time, compound, pit and safety car flags (at most `MAX_LAPS_PER_CALL` laps) |
+| `compare_drivers` | `session_key`, `drivers` (2 to 4) | Grid and finish, best lap, median clean-lap pace, stops, pit lane time, strategy |
+
+A clean lap excludes lap 1, pit in and out laps and safety car or VSC laps, so the median is
+real race pace. Errors come back as tool errors the model can act on, for example
+"There is no session 999 in the database. Use list_sessions to find session keys." or
+"No driver 'XYZ' in session 11388. Drivers in this session: NOR (1), VER (3), …".
 
 ## Quickstart
 
-Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs Python 3.12 itself if needed.
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and a database filled
+by [pitwall-ingest](https://github.com/Dawoodikram482/pitwall-ingest).
 
 ```bash
-uv sync              # create .venv with all dependencies
-uv run poe check     # lint, type check and tests
-uv run poe run       # start the service on http://127.0.0.1:8000
+uv sync                       # create .venv with all dependencies
+cp .env.example .env          # then set DATABASE_URL (read-only role, see below)
+uv run poe check              # lint, type check and tests (tests need Docker running)
+uv run pitwall-mcp            # stdio, for Claude Desktop and MCP Inspector
+uv run pitwall-mcp --http     # streamable HTTP on http://127.0.0.1:8000/mcp
 ```
 
-Then open <http://127.0.0.1:8000/health> or the API docs at <http://127.0.0.1:8000/docs>.
+### Read-only database role
 
-With Docker:
+Create the role once with [`sql/read_only_role.sql`](sql/read_only_role.sql) (in Neon: SQL
+Editor) and use it in `DATABASE_URL`. The server also runs every query in a read-only
+transaction with a statement timeout, so this role is the second lock, not the only one.
+
+### Claude Desktop
+
+Add the server to `claude_desktop_config.json` (Settings → Developer → Edit Config), with
+the absolute path of this folder, then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "pitwall": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:/path/to/pitwall-mcp", "pitwall-mcp"]
+    }
+  }
+}
+```
+
+`DATABASE_URL` comes from the `.env` in that folder. Then ask, for example: "Why did Hamilton
+lose places in the 2026 Singapore Grand Prix?"
+
+### MCP Inspector
+
+```bash
+uv run poe inspect            # needs Node.js; opens the Inspector in the browser
+```
+
+### Docker
+
+The image serves streamable HTTP on port 8000 at `/mcp`, with `/health` for health checks.
 
 ```bash
 docker build -t pitwall-mcp .
-docker run --rm -p 8000:8000 pitwall-mcp
+docker run --rm -p 8000:8000 --env-file .env -e HOST=0.0.0.0 pitwall-mcp
 ```
 
 ## Tasks
@@ -47,25 +99,32 @@ Run `uv run poe` to list them.
 | `uv run poe format` | Fix lint issues and format the code |
 | `uv run poe typecheck` | mypy --strict on `src`, `tests` and `scripts` |
 | `uv run poe test` | pytest with coverage |
-| `uv run poe run` | Start the service |
-| `uv run poe dev` | Start with auto-reload |
+| `uv run poe run` | Serve streamable HTTP |
+| `uv run poe inspect` | Open MCP Inspector on the stdio server |
 | `uv run poe hooks` | Install the pre-commit hooks |
+
+## Tests
+
+The tools are tested through a real MCP client (`mcp.Client`, in process) against a real
+Postgres, loaded from `tests/fixtures/pitwall.sql`: the 2026 calendar plus full data for the
+Singapore and São Paulo Grands Prix. Testcontainers starts that Postgres, so Docker must be
+running; without Docker the database tests are skipped and the coverage gate fails. To use
+your own throwaway database instead, set `TEST_DATABASE_URL` (the tests wipe it). Windows CI
+runners have no Linux containers, so they run `pytest -m "not postgres"`.
 
 ## Project layout
 
 ```text
 src/pitwall_mcp/
-├── api/         HTTP routes: turn requests into service calls
-├── services/    Use cases: orchestrate domain logic through ports
-├── domain/      Business models and ports (interfaces); depends on nothing else
-├── adapters/    Implementations of ports: databases, HTTP clients, clocks
-└── __main__.py  Entry point: python -m pitwall_mcp
-tests/           Unit and API tests
-docs/adr/        Architecture decision records
+├── server.py           The MCP server: tools, instructions, lifespan, /health
+├── services/f1_data.py Read-only queries behind the tools (SQLAlchemy Core)
+├── domain/             Output models (with descriptions for the model) and errors
+├── config.py           Settings (extends agent-core's)
+└── __main__.py         Command line: pitwall-mcp [--http]
+sql/                    The read-only role
+tests/                  MCP client tests on a fixture database
+docs/adr/               Architecture decision records
 ```
-
-Dependencies point inward: `api → services → domain ← adapters`. Services depend on
-ports, not on adapters, so tests swap in fakes (see `FakeClock` in `tests/conftest.py`).
 
 ## Configuration
 
@@ -73,13 +132,18 @@ Copy `.env.example` to `.env` and adjust. `.env` is git-ignored.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `HOST` | `127.0.0.1` (Docker: `0.0.0.0`) | Address the server binds to |
-| `PORT` | `8000` | Port the server listens on |
+| `DATABASE_URL` | local `pitwall` | Postgres URL, ideally the read-only role |
+| `MAX_LAPS_PER_CALL` | `100` | Most laps `gap_history` returns per call (1 to 200) |
+| `STATEMENT_TIMEOUT_MS` | `5000` | Longest a query may run |
+| `HOST` | `127.0.0.1` (Docker: `0.0.0.0`) | Address the HTTP transport binds to |
+| `PORT` | `8000` | Port of the HTTP transport |
+| `LOG_LEVEL`, `LOG_FORMAT` | `INFO`, `console` | Logging from agent-core, always on standard error |
 
 ## Design decisions
 
 - [ADR 1: Record architecture decisions](docs/adr/0001-record-architecture-decisions.md)
 - [ADR 2: Use poethepoet as the task runner](docs/adr/0002-poethepoet-task-runner.md)
+- [ADR 3: A small set of typed, read-only MCP tools](docs/adr/0003-typed-read-only-mcp-tools.md)
 
 ## License
 
