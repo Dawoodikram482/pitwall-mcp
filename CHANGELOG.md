@@ -6,6 +6,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Resources as Markdown pages: `pitwall://coverage`, `pitwall://seasons/{year}`,
+  `pitwall://sessions/{session_key}` and `pitwall://circuits/{circuit}`.
+- The `race_debrief` prompt: takes a race ("Singapore 2026", accents optional, or a session
+  key) and an optional driver, embeds the race page and asks for a debrief grounded in tool
+  results.
+- Argument completion for circuits, seasons, race session keys, race names and drivers.
+- ADR 4.
+
+### Changed
+
+- The server instructions mention the resources and the prompt.
+- Database failures read the same in tools, resources and prompts.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
@@ -33,5 +50,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - The template's HTTP API, health service and clock.
 
-[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Dawoodikram482/pitwall-mcp/releases/tag/v0.1.0

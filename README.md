@@ -15,7 +15,8 @@ agent) typed, read-only tools over the session data that
 | Story | What | State |
 | --- | --- | --- |
 | PW-11 | Data tools: sessions, results, stints, gap history, driver comparison | Done (0.1.0) |
-| PW-12, PW-13 | Resources and a debrief prompt; publishing to PyPI and GHCR | Next |
+| PW-12 | Resources, the race debrief prompt and argument completion | Done (0.2.0) |
+| PW-13 | Publishing to PyPI and GHCR | Next |
 
 ## Tools
 
@@ -34,6 +35,31 @@ A clean lap excludes lap 1, pit in and out laps and safety car or VSC laps, so t
 real race pace. Errors come back as tool errors the model can act on, for example
 "There is no session 999 in the database. Use list_sessions to find session keys." or
 "No driver 'XYZ' in session 11388. Drivers in this session: NOR (1), VER (3), …".
+
+## Resources
+
+Markdown pages to read before calling tools, or to attach to a chat in Claude Desktop.
+
+| URI | Content |
+| --- | --- |
+| `pitwall://coverage` | Seasons and sessions in the database by load status; the latest race with data |
+| `pitwall://seasons/{year}` | The calendar: round, weekend, circuit, race session key, winner |
+| `pitwall://sessions/{session_key}` | Classification with grid, gap, stops and tyre strategy per driver; safety cars, fastest lap, weather |
+| `pitwall://circuits/{circuit}` | A circuit (`interlagos`, `spa`, `Brazil`): every race there, safety cars, median pit lane time |
+
+## Prompt: `race_debrief`
+
+| Argument | Example |
+| --- | --- |
+| `race` (required) | `Singapore 2026`, `Sao Paulo 2026` or a session key such as `11388` |
+| `driver` (optional) | `HAM` or `44`: adds a section on that driver's race |
+
+The prompt embeds the race's session page and asks the model to gather stints, gap histories
+and comparisons with the tools, then write a headline, the result, how the race unfolded,
+strategy verdicts and pace, using only numbers from tool results.
+
+Arguments complete as you type: circuits, seasons and race session keys for the resources;
+race names and, once a race is chosen, its drivers for the prompt.
 
 ## Quickstart
 
@@ -72,6 +98,10 @@ the absolute path of this folder, then restart Claude Desktop:
 
 `DATABASE_URL` comes from the `.env` in that folder. Then ask, for example: "Why did Hamilton
 lose places in the 2026 Singapore Grand Prix?"
+
+The debrief prompt and the resources are in the chat box's attach (**+**) menu, under
+pitwall: pick `race_debrief`, type the race (it completes as you type) and send. A circuit
+or session page is attached the same way.
 
 ### MCP Inspector
 
@@ -117,7 +147,9 @@ runners have no Linux containers, so they run `pytest -m "not postgres"`.
 ```text
 src/pitwall_mcp/
 ├── server.py           The MCP server: tools, instructions, lifespan, /health
-├── services/f1_data.py Read-only queries behind the tools (SQLAlchemy Core)
+├── catalog.py          Resources, the race_debrief prompt and argument completion
+├── services/f1_data.py Read-only queries behind the tools and resources (SQLAlchemy Core)
+├── services/markdown.py Markdown pages for the resources
 ├── domain/             Output models (with descriptions for the model) and errors
 ├── config.py           Settings (extends agent-core's)
 └── __main__.py         Command line: pitwall-mcp [--http]
@@ -144,6 +176,7 @@ Copy `.env.example` to `.env` and adjust. `.env` is git-ignored.
 - [ADR 1: Record architecture decisions](docs/adr/0001-record-architecture-decisions.md)
 - [ADR 2: Use poethepoet as the task runner](docs/adr/0002-poethepoet-task-runner.md)
 - [ADR 3: A small set of typed, read-only MCP tools](docs/adr/0003-typed-read-only-mcp-tools.md)
+- [ADR 4: Markdown resources and a prompt that embeds them](docs/adr/0004-markdown-resources-and-debrief-prompt.md)
 
 ## License
 

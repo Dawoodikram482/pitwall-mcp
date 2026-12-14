@@ -170,3 +170,116 @@ class DriverComparison(Output):
     session: SessionSummary
     drivers: list[DriverSummary]
     clean_lap_definition: str = Field(description="Which laps count as clean for the median pace.")
+
+
+# --- resources ---------------------------------------------------------------------------
+# What the resources render to Markdown. They are not tool outputs, so the descriptions are
+# for developers, not for the model.
+
+
+class SeasonCount(Output):
+    """How much of one season is in the database."""
+
+    year: int
+    race_weekends: int
+    sessions: int
+    loaded: int
+    partial: int
+    pending: int
+    failed: int
+
+
+class Coverage(Output):
+    """What the database holds: per season, plus the newest race with data."""
+
+    seasons: list[SeasonCount]
+    latest_race: SessionSummary | None
+
+
+class SessionRef(Output):
+    """A session of a race weekend, as listed in a season calendar."""
+
+    session_key: int
+    session_name: str
+    load_status: str
+
+
+class CalendarEntry(Output):
+    """One race weekend of a season."""
+
+    round: int | None = Field(description="Round number; None for weekends without a race (testing).")
+    event: str
+    country: str | None
+    circuit: str | None
+    circuit_slug: str | None
+    date_start: datetime
+    sessions: list[SessionRef]
+    race_session_key: int | None
+    winner: str | None = Field(description="Race winner's code, when the race is loaded.")
+    winner_name: str | None
+
+
+class Season(Output):
+    """A season's calendar."""
+
+    year: int
+    events: list[CalendarEntry]
+
+
+class CircuitRef(Output):
+    """A circuit, for listings and argument completion."""
+
+    slug: str = Field(description='URI-safe name, e.g. "spa-francorchamps".')
+    name: str
+    country: str | None
+    location: str | None
+
+
+class CircuitRace(Output):
+    """One race held at a circuit."""
+
+    year: int
+    event: str
+    session_key: int
+    load_status: str
+    winner: str | None
+    laps: int | None
+    safety_cars: int
+    virtual_safety_cars: int
+    median_pit_lane_s: float | None = Field(description="Median pit lane time of the race's stops.")
+
+
+class CircuitInfo(Output):
+    """A circuit and every race of it in the database."""
+
+    circuit: CircuitRef
+    races: list[CircuitRace]
+    median_pit_lane_s: float | None = Field(description="Median pit lane time over all its races.")
+    races_with_neutralisation: int = Field(description="Races with at least one SC or VSC.")
+
+
+class FastestLap(Output):
+    """The fastest lap of a session."""
+
+    driver: str
+    lap: int
+    lap_time_s: float
+
+
+class WeatherSummary(Output):
+    """Weather over a session: ranges and whether it rained at all."""
+
+    air_min_c: float | None
+    air_max_c: float | None
+    track_min_c: float | None
+    track_max_c: float | None
+    rain: bool | None
+
+
+class SessionBrief(Output):
+    """Everything the session resource shows."""
+
+    results: SessionResults
+    stints: StintList
+    fastest_lap: FastestLap | None
+    weather: WeatherSummary | None

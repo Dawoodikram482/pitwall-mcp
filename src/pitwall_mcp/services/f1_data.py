@@ -9,7 +9,9 @@ Results are capped: ``list_sessions`` returns at most 50 sessions and ``gap_hist
 ``max_laps`` laps per call; the other tools return at most one row per driver.
 """
 
+import re
 from collections import defaultdict
+from collections.abc import Callable
 from statistics import median
 from typing import Any
 
@@ -17,22 +19,36 @@ from sqlalchemy import Connection, Engine, text
 
 from pitwall_mcp.domain.errors import InvalidRequestError, NoDataError, NotFoundError
 from pitwall_mcp.domain.models import (
+    CalendarEntry,
+    CircuitInfo,
+    CircuitRace,
+    CircuitRef,
+    Coverage,
     DriverComparison,
     DriverStints,
     DriverSummary,
+    FastestLap,
     GapHistory,
     GapPoint,
     PitStopInfo,
     ResultRow,
     SafetyCarPeriod,
+    Season,
+    SeasonCount,
+    SessionBrief,
     SessionList,
+    SessionRef,
     SessionResults,
     SessionSummary,
     StintInfo,
     StintList,
+    WeatherSummary,
 )
+from pitwall_mcp.domain.slugs import slugify
 
 MAX_SESSIONS = 50
+PIT_LANE_OUTLIER_S = 60
+"""Pit lane times above this are penalties or red-flag stops, not strategy stops."""
 CLEAN_LAP_DEFINITION = (
     "A timed lap that is not lap 1, not a pit-in or pit-out lap, and not run under a safety car "
     "or virtual safety car."
@@ -45,6 +61,13 @@ SESSION_SQL = """
     SELECT s.session_key, m.year, m.meeting_name AS event, m.country_name AS country,
            m.circuit_short_name AS circuit, s.session_name, s.date_start, s.load_status
     FROM sessions s JOIN meetings m USING (meeting_key)
+"""
+
+CIRCUITS_SQL = """
+    SELECT DISTINCT ON (circuit_key)
+           circuit_key, circuit_short_name AS name, country_name AS country, location
+    FROM meetings WHERE circuit_key IS NOT NULL AND circuit_short_name IS NOT NULL
+    ORDER BY circuit_key, date_start DESC
 """
 
 
@@ -395,6 +418,274 @@ class F1Data:
             )
         return DriverComparison(session=session, drivers=summaries, clean_lap_definition=CLEAN_LAP_DEFINITION)
 
+    # ------------------------------------------------------------------ resources
+
+    def coverage(self) -> Coverage:
+        """Per season: race weekends and sessions by load status; the newest race with data."""
+        with self._read_only() as conn:
+            rows = self._rows(
+                conn,
+                """
+                SELECT m.year,
+                       count(DISTINCT m.meeting_key) FILTER (WHERE s.session_name = 'Race') AS race_weekends,
+                       count(s.session_key) AS sessions,
+                       count(*) FILTER (WHERE s.load_status = 'loaded') AS loaded,
+                       count(*) FILTER (WHERE s.load_status = 'partial') AS partial,
+                       count(*) FILTER (WHERE s.load_status = 'pending') AS pending,
+                       count(*) FILTER (WHERE s.load_status = 'failed') AS failed
+                FROM meetings m LEFT JOIN sessions s USING (meeting_key)
+                GROUP BY m.year ORDER BY m.year
+                """,
+            )
+            latest = self._rows(
+                conn,
+                SESSION_SQL + " WHERE s.session_name = 'Race' AND s.load_status IN ('loaded', 'partial') "
+                "ORDER BY s.date_start DESC LIMIT 1",
+            )
+        return Coverage(
+            seasons=[SeasonCount(**row) for row in rows],
+            latest_race=SessionSummary(**latest[0]) if latest else None,
+        )
+
+    def season(self, year: int) -> Season:
+        """A season's calendar: weekends, their sessions and race winners."""
+        with self._read_only() as conn:
+            rows = self._rows(
+                conn,
+                """
+                SELECT m.meeting_key, m.meeting_name AS event, m.country_name AS country,
+                       m.circuit_short_name AS circuit, m.date_start,
+                       s.session_key, s.session_name, s.load_status
+                FROM meetings m LEFT JOIN sessions s USING (meeting_key)
+                WHERE m.year = :year ORDER BY m.date_start, s.date_start
+                """,
+                year=year,
+            )
+            if not rows:
+                years = [
+                    str(r["year"]) for r in self._rows(conn, "SELECT DISTINCT year FROM meetings ORDER BY 1")
+                ]
+                raise NotFoundError(
+                    f"There is no {year} season in the database. Seasons: {', '.join(years) or 'none yet'}."
+                )
+            winners = {
+                row["session_key"]: row
+                for row in self._rows(
+                    conn,
+                    """
+                    SELECT r.session_key, d.name_acronym AS driver, d.full_name AS name
+                    FROM session_results r
+                    JOIN session_drivers d USING (session_key, driver_number)
+                    JOIN sessions s USING (session_key) JOIN meetings m USING (meeting_key)
+                    WHERE m.year = :year AND s.session_name = 'Race' AND r.position = 1
+                    """,
+                    year=year,
+                )
+            }
+        weekends: dict[int, list[Row]] = defaultdict(list)
+        for row in rows:
+            weekends[row["meeting_key"]].append(row)
+        events = []
+        round_number = 0
+        for sessions in weekends.values():
+            first = sessions[0]
+            refs = [
+                SessionRef(
+                    session_key=s["session_key"], session_name=s["session_name"], load_status=s["load_status"]
+                )
+                for s in sessions
+                if s["session_key"] is not None
+            ]
+            race = next((r for r in refs if r.session_name == "Race"), None)
+            if race:
+                round_number += 1
+            winner = winners.get(race.session_key) if race else None
+            events.append(
+                CalendarEntry(
+                    round=round_number if race else None,
+                    event=first["event"],
+                    country=first["country"],
+                    circuit=first["circuit"],
+                    circuit_slug=slugify(first["circuit"]) if first["circuit"] else None,
+                    date_start=first["date_start"],
+                    sessions=refs,
+                    race_session_key=race.session_key if race else None,
+                    winner=winner["driver"] if winner else None,
+                    winner_name=winner["name"] if winner else None,
+                )
+            )
+        return Season(year=year, events=events)
+
+    def circuits(self) -> list[CircuitRef]:
+        """Every circuit in the database, by its latest name."""
+        with self._read_only() as conn:
+            rows = self._rows(conn, CIRCUITS_SQL)
+        return sorted((_circuit_ref(row) for row in rows), key=lambda c: c.slug)
+
+    def circuit(self, name: str) -> CircuitInfo:
+        """A circuit by slug or name (also location or country), with every race held there."""
+        with self._read_only() as conn:
+            rows = self._rows(conn, CIRCUITS_SQL)
+            refs = {row["circuit_key"]: _circuit_ref(row) for row in rows}
+            key = _match_circuit(name, refs)
+            races = self._rows(
+                conn,
+                """
+                SELECT s.session_key, m.year, m.meeting_name AS event, s.load_status,
+                       (SELECT d.name_acronym FROM session_results r
+                        JOIN session_drivers d USING (session_key, driver_number)
+                        WHERE r.session_key = s.session_key AND r.position = 1) AS winner,
+                       (SELECT max(r.number_of_laps) FROM session_results r
+                        WHERE r.session_key = s.session_key) AS laps,
+                       (SELECT count(*) FROM safety_car_periods p
+                        WHERE p.session_key = s.session_key AND p.kind = 'SC') AS safety_cars,
+                       (SELECT count(*) FROM safety_car_periods p
+                        WHERE p.session_key = s.session_key AND p.kind = 'VSC') AS virtual_safety_cars,
+                       (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY p.lane_duration)
+                        FROM pit_stops p
+                        WHERE p.session_key = s.session_key AND p.lane_duration < :outlier)
+                           AS median_pit_lane_s
+                FROM sessions s JOIN meetings m USING (meeting_key)
+                WHERE m.circuit_key = :key AND s.session_name = 'Race'
+                ORDER BY s.date_start
+                """,
+                key=key,
+                outlier=PIT_LANE_OUTLIER_S,
+            )
+            overall = conn.execute(
+                text(
+                    """
+                    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY p.lane_duration)
+                    FROM pit_stops p JOIN sessions s USING (session_key) JOIN meetings m USING (meeting_key)
+                    WHERE m.circuit_key = :key AND s.session_name = 'Race' AND p.lane_duration < :outlier
+                    """
+                ),
+                {"key": key, "outlier": PIT_LANE_OUTLIER_S},
+            ).scalar_one()
+        circuit_races = [
+            CircuitRace(
+                year=row["year"],
+                event=row["event"],
+                session_key=row["session_key"],
+                load_status=row["load_status"],
+                winner=row["winner"],
+                laps=row["laps"],
+                safety_cars=row["safety_cars"],
+                virtual_safety_cars=row["virtual_safety_cars"],
+                median_pit_lane_s=_round(row["median_pit_lane_s"]),
+            )
+            for row in races
+        ]
+        return CircuitInfo(
+            circuit=refs[key],
+            races=circuit_races,
+            median_pit_lane_s=_round(overall),
+            races_with_neutralisation=sum(1 for r in circuit_races if r.safety_cars or r.virtual_safety_cars),
+        )
+
+    def session_brief(self, session_key: int) -> SessionBrief:
+        """Results, strategies, fastest lap and weather of one session."""
+        results = self.get_results(session_key)
+        stints = self.get_stints(session_key)
+        with self._read_only() as conn:
+            fastest = self._rows(
+                conn,
+                """
+                SELECT d.name_acronym AS driver, l.lap_number AS lap, l.lap_duration AS lap_time_s
+                FROM laps l JOIN session_drivers d USING (session_key, driver_number)
+                WHERE l.session_key = :key AND l.lap_duration IS NOT NULL
+                ORDER BY l.lap_duration, l.lap_number LIMIT 1
+                """,
+                key=session_key,
+            )
+            weather = self._rows(
+                conn,
+                """
+                -- A reading of exactly 0 degrees is a sensor gap, not the weather.
+                SELECT count(*) AS readings,
+                       min(NULLIF(air_temperature, 0)) AS air_min_c, max(air_temperature) AS air_max_c,
+                       min(NULLIF(track_temperature, 0)) AS track_min_c,
+                       max(track_temperature) AS track_max_c,
+                       bool_or(rainfall) AS rain
+                FROM weather WHERE session_key = :key
+                """,
+                key=session_key,
+            )[0]
+        return SessionBrief(
+            results=results,
+            stints=stints,
+            fastest_lap=FastestLap(
+                driver=fastest[0]["driver"], lap=fastest[0]["lap"], lap_time_s=float(fastest[0]["lap_time_s"])
+            )
+            if fastest
+            else None,
+            weather=WeatherSummary(
+                air_min_c=_float(weather["air_min_c"]),
+                air_max_c=_float(weather["air_max_c"]),
+                track_min_c=_float(weather["track_min_c"]),
+                track_max_c=_float(weather["track_max_c"]),
+                rain=weather["rain"],
+            )
+            if weather["readings"]
+            else None,
+        )
+
+    def find_race(self, race: str) -> int:
+        """The session key of a race given as a key ("11388") or a name and year ("Singapore 2026")."""
+        text_ = race.strip()
+        if text_.isdigit():
+            return int(text_)
+        words = text_.split()
+        year = int(words[-1]) if words and re.fullmatch(r"(19|20)\d\d", words[-1]) else None
+        event = " ".join(words[:-1] if year else words)
+        found = self.list_sessions(year=year, event=event or None, session_name="Race", limit=MAX_SESSIONS)
+        candidates = found.sessions
+        if not candidates and event:  # "Sao Paulo" for "São Paulo": compare without accents
+            wanted = slugify(event)
+            candidates = [
+                s
+                for s in self.races()
+                if (year is None or s.year == year)
+                and any(wanted in slugify(field or "") for field in (s.event, s.country, s.circuit))
+            ]
+        loaded = [s for s in candidates if s.load_status in LOADED_STATUSES] or candidates
+        # "United States 2026" is a race name and a country: prefer the race whose name matches.
+        named = [s for s in loaded if event and event.lower() in s.event.lower()]
+        loaded = named or loaded
+        if not loaded:
+            raise NotFoundError(
+                f"No race matches '{race}'. Give a session key or a name and year, e.g. 'Singapore 2026'."
+            )
+        return loaded[0].session_key
+
+    # ------------------------------------------------------------------ argument completion
+
+    def years(self) -> list[int]:
+        """Seasons in the database, newest first."""
+        with self._read_only() as conn:
+            return [r["year"] for r in self._rows(conn, "SELECT DISTINCT year FROM meetings ORDER BY 1 DESC")]
+
+    def races(self) -> list[SessionSummary]:
+        """Races with data, newest first."""
+        with self._read_only() as conn:
+            rows = self._rows(
+                conn,
+                SESSION_SQL + " WHERE s.session_name = 'Race' AND s.load_status IN ('loaded', 'partial') "
+                "ORDER BY s.date_start DESC",
+            )
+        return [SessionSummary(**row) for row in rows]
+
+    def driver_code(self, session_key: int, wanted: str) -> str:
+        """The code of a driver given by number or code; the error lists the session's drivers."""
+        with self._read_only() as conn:
+            self._session(conn, session_key)
+            return str(self._resolve(self._drivers(conn, session_key), wanted, session_key)["driver"])
+
+    def driver_codes(self, session_key: int) -> list[str]:
+        """Three-letter codes of the drivers in a session."""
+        with self._read_only() as conn:
+            return [row["driver"] for row in self._drivers(conn, session_key)]
+
 
 class _ReadOnly:
     """One read-only transaction with a statement timeout."""
@@ -461,3 +752,35 @@ def _safety_car_on(lap: int, periods: list[SafetyCarPeriod]) -> str | None:
         if period.start_lap <= lap <= end:
             return period.kind
     return None
+
+
+def _round(value: Any, digits: int = 3) -> float | None:  # noqa: ANN401 - Decimal, float or None
+    return None if value is None else round(float(value), digits)
+
+
+def _circuit_ref(row: Row) -> CircuitRef:
+    return CircuitRef(
+        slug=slugify(row["name"]), name=row["name"], country=row["country"], location=row["location"]
+    )
+
+
+def _match_circuit(wanted: str, refs: dict[int, CircuitRef]) -> int:
+    """Best match first: exact slug, then a name starting with the text, then any field containing it.
+
+    So "spa" finds Spa-Francorchamps rather than every circuit in Spain.
+    """
+    slug = slugify(wanted)
+    tiers: list[Callable[[CircuitRef], bool]] = [
+        lambda ref: ref.slug == slug,
+        lambda ref: ref.slug.startswith(slug),
+        lambda ref: any(slug in slugify(field or "") for field in (ref.name, ref.location, ref.country)),
+    ]
+    for matches in tiers:
+        found = [key for key, ref in refs.items() if slug and matches(ref)]
+        if len(found) == 1:
+            return found[0]
+        if found:
+            options = ", ".join(sorted(f"{refs[k].slug} ({refs[k].location})" for k in found))
+            raise InvalidRequestError(f"'{wanted}' matches several circuits: {options}. Pick one.")
+    options = ", ".join(sorted(ref.slug for ref in refs.values()))
+    raise NotFoundError(f"No circuit '{wanted}' in the database. Circuits: {options}.")
