@@ -40,8 +40,16 @@ jobs:
       - name: Type check
         run: uv run poe typecheck
 
+      # The data tools are tested against a real Postgres, which Testcontainers starts on
+      # Linux runners. Windows runners cannot run Linux containers, so there only the tests
+      # without a database run, and the coverage gate applies on Linux.
       - name: Tests with coverage
+        if: runner.os == 'Linux'
         run: uv run poe test
+
+      - name: Tests without a database
+        if: runner.os != 'Linux'
+        run: uv run pytest -m "not postgres" --no-cov
 
   docker:
     name: Docker build and smoke test
