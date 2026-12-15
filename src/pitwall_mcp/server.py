@@ -23,6 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from pitwall_mcp import __version__
+from pitwall_mcp.catalog import DATABASE_DOWN, DataSource, register
 from pitwall_mcp.config import Settings, get_settings
 from pitwall_mcp.domain.errors import F1DataError
 from pitwall_mcp.domain.models import DriverComparison, GapHistory, SessionList, SessionResults, StintList
@@ -36,7 +37,10 @@ Pit Wall: Formula 1 race data from 2023 onwards (laps, tyre stints, pit stops, g
 Start with list_sessions to find a session_key (filter by year, event and session name), then
 use get_results, get_stints, gap_history or compare_drivers. Drivers can be given by number
 ("4") or three-letter code ("NOR"). Times are in seconds; laps start at 1. Quote the numbers
-these tools return rather than estimating them."""
+these tools return rather than estimating them.
+Resources give context to read first: pitwall://coverage (what data exists),
+pitwall://seasons/{year}, pitwall://sessions/{session_key} and pitwall://circuits/{circuit}.
+The race_debrief prompt writes a grounded post-race debrief."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
@@ -52,20 +56,24 @@ def make_engine(settings: Settings) -> Engine:
 def create_server(data: F1Data | None = None, settings: Settings | None = None) -> MCPServer[F1Data]:
     """Build the MCP server. Tests pass ``data``; otherwise it connects using the settings."""
     settings = settings or get_settings()
+    source = DataSource()
 
     @asynccontextmanager
     async def lifespan(_: MCPServer[F1Data]) -> AsyncIterator[F1Data]:
         if data is not None:
+            source.f1 = data
             yield data
             return
         engine = make_engine(settings)
+        source.f1 = F1Data(
+            engine,
+            max_laps=settings.max_laps_per_call,
+            statement_timeout_ms=settings.statement_timeout_ms,
+        )
         try:
-            yield F1Data(
-                engine,
-                max_laps=settings.max_laps_per_call,
-                statement_timeout_ms=settings.statement_timeout_ms,
-            )
+            yield source.f1
         finally:
+            source.f1 = None
             engine.dispose()
 
     server: MCPServer[F1Data] = MCPServer(
@@ -86,9 +94,7 @@ def create_server(data: F1Data | None = None, settings: Settings | None = None) 
             raise ToolError(str(exc)) from exc
         except SQLAlchemyError as exc:
             log.exception("database error", tool=tool)
-            raise ToolError(
-                "The Pit Wall database is not reachable right now. Try again in a minute."
-            ) from exc
+            raise ToolError(DATABASE_DOWN) from exc
 
     @server.tool(annotations=READ_ONLY)
     async def list_sessions(
@@ -185,5 +191,7 @@ def create_server(data: F1Data | None = None, settings: Settings | None = None) 
 
     # Registered by call, not as a decorator: the SDK's decorator is untyped.
     server.custom_route("/health", methods=["GET"], include_in_schema=False)(health)
+
+    register(server, source)
 
     return server
