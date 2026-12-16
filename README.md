@@ -18,6 +18,8 @@ agent) typed, read-only tools over the session data that
 | PW-11 | Data tools: sessions, results, stints, gap history, driver comparison | Done (0.1.0) |
 | PW-12 | Resources, the race debrief prompt and argument completion | Done (0.2.0) |
 | PW-13 | Published to PyPI (`pitwall-f1-mcp`) and GHCR | Done (0.3.0) |
+| PW-14 | Strategy model: tyre degradation and pit loss fitted from data, backtested | Done (0.4.0) |
+| PW-15 | MCP tools `pit_loss` and `simulate_strategy` on top of the model | Next |
 
 ## Tools
 
@@ -61,6 +63,37 @@ strategy verdicts and pace, using only numbers from tool results.
 
 Arguments complete as you type: circuits, seasons and race session keys for the resources;
 race names and, once a race is chosen, its drivers for the prompt.
+
+## Strategy model
+
+What-if questions ("would a one-stop have won?") are answered by a deterministic model, never
+by the language model: the model calculates, the LLM explains. It lives in
+`pitwall_mcp.strategy` and is fitted per race from real laps.
+
+**Lap time** on a clean green-flag lap is
+`pace[driver] + offset[compound] + degradation[compound] × tyre age + fuel × lap`,
+fitted with robust least squares (outliers trimmed). A compound is estimated from the race
+only with at least 3 stints and 40 clean laps; otherwise it comes from the same circuit in
+other seasons, then from priors shipped with the package. Wet races are not modelled.
+
+**Pit loss** is measured from the race's own stops: under green flag from the driver's
+neighbouring laps, under VSC or safety car from the growth of the gap to the leader against
+cars that did not stop. A tyre change under red flag costs nothing.
+
+**Simulation** replays a driver's race on any stint plan: modelled green laps, real lap 1,
+real neutralised laps (or the nearest car's, if the driver pitted there in reality), and the
+measured pit loss per stop. Comparing two plans for the same driver cancels most model bias.
+
+**Backtest** ([full report](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/backtest.md), 2026 season):
+
+| Check | Result |
+| --- | --- |
+| Lap time error on 887 held-out stints | 0.59 s per lap (baseline without a tyre model: 1.37 s) |
+| Stints where the model beats the baseline | 813 of 887 |
+| Race time error replaying 219 real strategies | median 4.5 s (0.08% of race time) |
+
+Regenerate it with `uv run poe backtest`; the assumptions and their limits are in
+[ADR 6](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0006-deterministic-strategy-model.md).
 
 ## Install
 
@@ -180,6 +213,7 @@ Run `uv run poe` to list them.
 | `uv run poe test` | pytest with coverage |
 | `uv run poe run` | Serve streamable HTTP |
 | `uv run poe inspect` | Open MCP Inspector on the stdio server |
+| `uv run poe backtest` | Backtest the strategy model and rewrite `docs/backtest.md` |
 | `uv run poe hooks` | Install the pre-commit hooks |
 
 ## Tests
@@ -198,6 +232,8 @@ src/pitwall_mcp/
 ├── server.py           The MCP server: tools, instructions, lifespan, /health
 ├── catalog.py          Resources, the race_debrief prompt and argument completion
 ├── services/f1_data.py Read-only queries behind the tools and resources (SQLAlchemy Core)
+├── services/strategy.py The strategy model as a service: cached fits, priors, pit losses
+├── strategy/           Lap-time model, pit loss, simulator and backtest (numpy)
 ├── services/markdown.py Markdown pages for the resources
 ├── domain/             Output models (with descriptions for the model) and errors
 ├── config.py           Settings (extends agent-core's)
@@ -227,6 +263,7 @@ Copy `.env.example` to `.env` and adjust. `.env` is git-ignored.
 - [ADR 3: A small set of typed, read-only MCP tools](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0003-typed-read-only-mcp-tools.md)
 - [ADR 4: Markdown resources and a prompt that embeds them](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0004-markdown-resources-and-debrief-prompt.md)
 - [ADR 5: Publish to PyPI and GHCR](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0005-publish-to-pypi-and-ghcr.md)
+- [ADR 6: A deterministic strategy model, fitted per race](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0006-deterministic-strategy-model.md)
 
 ## License
 

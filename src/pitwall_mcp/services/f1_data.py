@@ -45,6 +45,7 @@ from pitwall_mcp.domain.models import (
     WeatherSummary,
 )
 from pitwall_mcp.domain.slugs import slugify
+from pitwall_mcp.strategy.data import Finisher, Lap, Neutralisation, RaceData, Stint
 
 MAX_SESSIONS = 50
 PIT_LANE_OUTLIER_S = 60
@@ -657,6 +658,126 @@ class F1Data:
                 f"No race matches '{race}'. Give a session key or a name and year, e.g. 'Singapore 2026'."
             )
         return loaded[0].session_key
+
+    # ------------------------------------------------------------------ strategy model
+
+    def race_data(self, session_key: int) -> RaceData:
+        """Everything the strategy model needs about one race or sprint, in one read."""
+        with self._read_only() as conn:
+            session = self._session(conn, session_key)
+            if session.session_name not in ("Race", "Sprint"):
+                raise InvalidRequestError(
+                    f"Session {session_key} is {session.session_name}; the strategy model needs a "
+                    "Race or Sprint session."
+                )
+            if session.load_status not in LOADED_STATUSES:
+                raise NoDataError(
+                    f"Session {session_key} has no data loaded yet (status: {session.load_status})."
+                )
+            meta = self._rows(
+                conn,
+                "SELECT m.circuit_key FROM sessions s JOIN meetings m USING (meeting_key) "
+                "WHERE s.session_key = :key",
+                key=session_key,
+            )[0]
+            laps = self._rows(
+                conn,
+                """
+                SELECT l.driver_number, l.lap_number, l.lap_duration, l.tyre_age, l.stint_number,
+                       l.is_pit_in_lap, l.is_pit_out_lap, s.compound,
+                       CASE WHEN coalesce(l.laps_down, 0) = 0 THEN l.gap_to_leader_s END AS gap
+                FROM laps l
+                LEFT JOIN stints s ON s.session_key = l.session_key
+                     AND s.driver_number = l.driver_number
+                     AND l.lap_number BETWEEN s.lap_start AND s.lap_end
+                WHERE l.session_key = :key
+                ORDER BY l.driver_number, l.lap_number
+                """,
+                key=session_key,
+            )
+            stints = self._rows(
+                conn,
+                "SELECT driver_number, stint_number, compound, lap_start, lap_end, tyre_age_at_start "
+                "FROM stints WHERE session_key = :key ORDER BY driver_number, stint_number",
+                key=session_key,
+            )
+            results = self._rows(
+                conn,
+                """
+                SELECT r.driver_number, d.name_acronym AS driver, r.position, g.position AS grid,
+                       r.number_of_laps AS laps, r.dnf, r.dns, r.dsq, r.gap_to_leader_s, r.laps_down
+                FROM session_results r
+                JOIN session_drivers d USING (session_key, driver_number)
+                LEFT JOIN starting_grid g USING (session_key, driver_number)
+                WHERE r.session_key = :key
+                """,
+                key=session_key,
+            )
+            periods = self._safety_car(conn, session_key)
+        if not laps:
+            raise NoDataError(f"Session {session_key} has no laps loaded.")
+        total_laps = max(
+            (row["laps"] for row in results if row["laps"] and row["position"] == 1),
+            default=max(row["lap_number"] for row in laps),
+        )
+        return RaceData(
+            session_key=session_key,
+            year=session.year,
+            event=session.event,
+            circuit=session.circuit,
+            circuit_key=meta["circuit_key"],
+            total_laps=total_laps,
+            laps=tuple(
+                Lap(
+                    driver=row["driver_number"],
+                    lap=row["lap_number"],
+                    time_s=_float(row["lap_duration"]),
+                    compound=row["compound"],
+                    tyre_age=row["tyre_age"],
+                    stint=row["stint_number"],
+                    pit_in=row["is_pit_in_lap"],
+                    pit_out=row["is_pit_out_lap"],
+                    gap_to_leader_s=_float(row["gap"]),
+                )
+                for row in laps
+            ),
+            stints=tuple(
+                Stint(
+                    driver=row["driver_number"],
+                    number=row["stint_number"],
+                    compound=row["compound"],
+                    lap_start=row["lap_start"],
+                    lap_end=row["lap_end"],
+                    tyre_age_at_start=row["tyre_age_at_start"],
+                )
+                for row in stints
+            ),
+            neutralisations=tuple(
+                Neutralisation(kind=p.kind, start_lap=p.start_lap, end_lap=p.end_lap) for p in periods
+            ),
+            finishers=tuple(
+                Finisher(
+                    driver=row["driver_number"],
+                    code=row["driver"],
+                    position=row["position"],
+                    grid=row["grid"],
+                    laps=row["laps"],
+                    status=_status(row),
+                )
+                for row in results
+            ),
+        )
+
+    def races_at_circuit(self, circuit_key: int) -> list[SessionSummary]:
+        """Loaded races held at a circuit, oldest first."""
+        with self._read_only() as conn:
+            rows = self._rows(
+                conn,
+                SESSION_SQL + " WHERE s.session_name = 'Race' AND s.load_status IN ('loaded', 'partial') "
+                "AND m.circuit_key = :key ORDER BY s.date_start",
+                key=circuit_key,
+            )
+        return [SessionSummary(**row) for row in rows]
 
     # ------------------------------------------------------------------ argument completion
 

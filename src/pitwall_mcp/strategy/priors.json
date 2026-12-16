@@ -1,0 +1,24 @@
+{
+  "compounds": {
+    "HARD": {
+      "degradation_s_per_lap": 0.0487,
+      "offset_s": 0.019
+    },
+    "MEDIUM": {
+      "degradation_s_per_lap": 0.0515,
+      "offset_s": 0.0
+    },
+    "SOFT": {
+      "degradation_s_per_lap": 0.0488,
+      "offset_s": -0.0048
+    }
+  },
+  "fuel_s_per_lap": -0.055,
+  "pit_loss": {
+    "green_s": 22.953,
+    "sc_s": 21.4,
+    "source": "the median of 551 stops in 23 races",
+    "vsc_s": 16.872
+  },
+  "source": "the median of 21 dry races (2026)"
+}

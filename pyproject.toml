@@ -1,6 +1,6 @@
 [project]
 name = "pitwall-f1-mcp"
-version = "0.3.0"
+version = "0.4.0"
 description = "Pit Wall: an MCP server with typed, read-only tools, resources and a race debrief prompt over Formula 1 session data"
 readme = "README.md"
 license = "MIT"
@@ -21,6 +21,7 @@ dependencies = [
     "agent-avenger-core>=0.4.0",
     "anyio>=4.15.1",
     "mcp>=2.3.0",
+    "numpy>=2.2",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.13.0",
     "sqlalchemy>=2.1.9",
@@ -48,7 +49,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.11.32,<0.12.0"]
+requires = ["uv_build>=0.11.32,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -66,6 +67,7 @@ test = { cmd = "pytest", help = "Run tests with coverage (fails below 80%)" }
 check = { sequence = ["lint", "typecheck", "test"], help = "Everything CI runs" }
 run = { cmd = "pitwall-mcp --http", help = "Serve streamable HTTP on http://127.0.0.1:8000/mcp" }
 inspect = { cmd = "npx -y @modelcontextprotocol/inspector uv run pitwall-mcp", help = "Open MCP Inspector on the stdio server (needs Node.js)" }
+backtest = { cmd = "python -m pitwall_mcp.strategy.backtest --output docs/backtest.md", help = "Backtest the strategy model on every loaded race (needs DATABASE_URL)" }
 hooks = { cmd = "pre-commit install", help = "Install the git pre-commit hooks" }
 
 # ---------------------------------------------------------------------------
