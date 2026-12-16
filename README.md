@@ -19,7 +19,8 @@ agent) typed, read-only tools over the session data that
 | PW-12 | Resources, the race debrief prompt and argument completion | Done (0.2.0) |
 | PW-13 | Published to PyPI (`pitwall-f1-mcp`) and GHCR | Done (0.3.0) |
 | PW-14 | Strategy model: tyre degradation and pit loss fitted from data, backtested | Done (0.4.0) |
-| PW-15 | MCP tools `pit_loss` and `simulate_strategy` on top of the model | Next |
+| PW-15 | MCP tools `pit_loss` and `simulate_strategy` on top of the model | Done (0.5.0) |
+| PW-16 | Evaluation set: 40 strategy questions from real races | Next |
 
 ## Tools
 
@@ -33,9 +34,14 @@ drivers as a number (`"44"`) or a three-letter code (`"HAM"`, any case).
 | `get_stints` | `session_key`, optional `driver` | Tyre stints (compound, laps, tyre age) and pit stops per driver |
 | `gap_history` | `session_key`, `driver`, optional `reference_driver`, `from_lap`, `to_lap` | Per lap: position, gap to the leader or the reference, lap time, compound, pit and safety car flags (at most `MAX_LAPS_PER_CALL` laps) |
 | `compare_drivers` | `session_key`, `drivers` (2 to 4) | Grid and finish, best lap, median clean-lap pace, stops, pit lane time, strategy |
+| `pit_loss` | `session_key` | What a stop cost under green, VSC and SC: the race's own medians, the values the simulator uses (with their sources), the circuit's history and the measured stops |
+| `simulate_strategy` | `session_key`, `driver`, `stints` (1 to 5, each `compound`, `laps`, optional `tyre_age_at_start`) | The plan against the driver's real strategy: time difference, a one-line verdict, estimated finishing position, the model parameters used and where they came from, and notes to repeat |
 
 A clean lap excludes lap 1, pit in and out laps and safety car or VSC laps, so the median is
-real race pace. Errors come back as tool errors the model can act on, for example
+real race pace. `simulate_strategy` runs the deterministic strategy model (below), never the
+language model, and its `notes` say what the result assumes. For example, Leclerc's one-stop in
+Singapore 2026 (`[{"compound": "SOFT", "laps": 28}, {"compound": "MEDIUM", "laps": 34}]`):
+"The plan is 1.7 s slower than what LEC really did, which would still have finished P2." Errors come back as tool errors the model can act on, for example
 "There is no session 999 in the database. Use list_sessions to find session keys." or
 "No driver 'XYZ' in session 11388. Drivers in this session: NOR (1), VER (3), …".
 
@@ -68,7 +74,8 @@ race names and, once a race is chosen, its drivers for the prompt.
 
 What-if questions ("would a one-stop have won?") are answered by a deterministic model, never
 by the language model: the model calculates, the LLM explains. It lives in
-`pitwall_mcp.strategy` and is fitted per race from real laps.
+`pitwall_mcp.strategy`, is fitted per race from real laps, and is exposed through the
+`pit_loss` and `simulate_strategy` tools.
 
 **Lap time** on a clean green-flag lap is
 `pace[driver] + offset[compound] + degradation[compound] × tyre age + fuel × lap`,

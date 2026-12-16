@@ -6,6 +6,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- MCP tool `pit_loss` (PW-15): what a stop cost under green, VSC and SC in a race, the values
+  the simulator uses with the source of each condition, the circuit's history and the
+  measured stops.
+- MCP tool `simulate_strategy` (PW-15): a stint plan against the driver's real strategy, with
+  the time difference, a one-line verdict, the estimated finishing position and gap, the
+  model parameters used and their sources, and the model's notes.
+- Typed tool inputs and outputs: `StintInput` (dry compounds only), `PitLossResult`,
+  `StrategySimulation`.
+
+### Changed
+
+- The server instructions send "what if" questions to `simulate_strategy` and ask for its
+  notes to be repeated.
+- The `race_debrief` prompt checks key decisions with `pit_loss` and `simulate_strategy`.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
@@ -100,7 +119,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - The template's HTTP API, health service and clock.
 
-[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.1.0...v0.2.0

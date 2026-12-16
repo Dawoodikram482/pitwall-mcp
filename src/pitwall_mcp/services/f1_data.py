@@ -661,6 +661,11 @@ class F1Data:
 
     # ------------------------------------------------------------------ strategy model
 
+    def session(self, session_key: int) -> SessionSummary:
+        """One session's summary; NotFoundError when it does not exist."""
+        with self._read_only() as conn:
+            return self._session(conn, session_key)
+
     def race_data(self, session_key: int) -> RaceData:
         """Everything the strategy model needs about one race or sprint, in one read."""
         with self._read_only() as conn:
