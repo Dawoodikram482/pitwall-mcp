@@ -6,6 +6,29 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+### Changed
+
+- Published on PyPI as **pitwall-f1-mcp** (PW-13; the name pitwall-mcp was taken). The
+  command stays `pitwall-mcp` and the import name `pitwall_mcp`.
+- Depends on `agent-avenger-core>=0.4.0` from PyPI instead of agent-core v0.2.1 from a Git
+  tag; the Docker build no longer needs git.
+- `pitwall_mcp.__version__` reads the installed `pitwall-f1-mcp` version
+  (`pitwall_mcp.DISTRIBUTION`); before, the renamed install would have reported 0.0.0.
+- `sql/read_only_role.sql` works on Neon: create the role with SQL (dashboard roles can
+  write), any database name, and a final check of the role's rights.
+- README: install from PyPI or GHCR, Claude Desktop from PyPI with `uvx`, absolute links for
+  PyPI's project page.
+
+### Added
+
+- Releases build and verify the package, attach it to the GitHub release, publish it to PyPI
+  with trusted publishing and push the Docker image to `ghcr.io/<owner>/pitwall-mcp` as
+  `<version>`, `<major>.<minor>` and `latest`.
+- Every pull request builds the package and installs it into an empty environment.
+- ADR 5.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
@@ -50,6 +73,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - The template's HTTP API, health service and clock.
 
-[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Dawoodikram482/pitwall-mcp/releases/tag/v0.1.0

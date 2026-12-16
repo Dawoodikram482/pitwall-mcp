@@ -9,13 +9,17 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "agent-core"
-version = "0.2.1"
-source = { git = "https://github.com/Dawoodikram482/agent-core?tag=v0.2.1#72646d3500001ca64e14509cf7dac20ca00af829" }
+name = "agent-avenger-core"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic-settings" },
     { name = "structlog" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/09/1c/9b0896cba724f6688d77a6911d3060e9daf0a8474bd202414236a6d60cee/agent_avenger_core-0.4.0.tar.gz", hash = "sha256:2d5e01595538fa5c85ecbc73302b8783a222b43956dd0c18f7e71294e1014e1f", size = 25761, upload-time = "2026-12-16T00:48:10.289Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/34/c4/8ca7e4a15806587aa4c7da44c0e22520e0c027262731e2dba19d6284c0ee/agent_avenger_core-0.4.0-py3-none-any.whl", hash = "sha256:9fee2d4f6483563f8b7d26343e23aaee444083538d306d46ab5b537dc704cdbc", size = 30421, upload-time = "2026-12-16T00:48:09.049Z" },
 ]
 
 [[package]]
@@ -949,11 +953,11 @@ wheels = [
 ]
 
 [[package]]
-name = "pitwall-mcp"
-version = "0.2.0"
+name = "pitwall-f1-mcp"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
-    { name = "agent-core" },
+    { name = "agent-avenger-core" },
     { name = "anyio" },
     { name = "mcp" },
     { name = "psycopg", extra = ["binary"] },
@@ -975,7 +979,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-core", git = "https://github.com/Dawoodikram482/agent-core?tag=v0.2.1" },
+    { name = "agent-avenger-core", specifier = ">=0.4.0" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },

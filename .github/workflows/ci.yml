@@ -87,3 +87,7 @@ jobs:
 
       - name: Check the container runs as a non-root user
         run: test "$(docker exec app id -u)" != "0"
+
+  package:
+    name: Package
+    uses: ./.github/workflows/package.yml

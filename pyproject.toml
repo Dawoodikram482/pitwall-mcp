@@ -1,15 +1,24 @@
 [project]
-name = "pitwall-mcp"
-version = "0.2.0"
-description = "Pit Wall: MCP server with typed tools over F1 session data"
+name = "pitwall-f1-mcp"
+version = "0.3.0"
+description = "Pit Wall: an MCP server with typed, read-only tools, resources and a race debrief prompt over Formula 1 session data"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Dawoodikram482" }]
-keywords = ["formula-1", "f1", "mcp", "model-context-protocol", "postgres", "python", "uv"]
+keywords = ["formula-1", "f1", "mcp", "model-context-protocol", "claude", "postgres", "race-strategy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
 requires-python = ">=3.12"
 dependencies = [
-    "agent-core",
+    "agent-avenger-core>=0.4.0",
     "anyio>=4.15.1",
     "mcp>=2.3.0",
     "psycopg[binary]>=3.3.9",
@@ -17,12 +26,14 @@ dependencies = [
     "sqlalchemy>=2.1.9",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Dawoodikram482/pitwall-mcp"
+Repository = "https://github.com/Dawoodikram482/pitwall-mcp"
+Issues = "https://github.com/Dawoodikram482/pitwall-mcp/issues"
+Changelog = "https://github.com/Dawoodikram482/pitwall-mcp/blob/main/CHANGELOG.md"
+
 [project.scripts]
 pitwall-mcp = "pitwall_mcp.__main__:main"
-
-[tool.uv.sources]
-# Shared settings, logging and tracing for every Agent Avenger service; pinned to a release.
-agent-core = { git = "https://github.com/Dawoodikram482/agent-core", tag = "v0.2.1" }
 
 [dependency-groups]
 dev = [
@@ -39,6 +50,10 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# On PyPI as pitwall-f1-mcp (pitwall-mcp was taken); the import name stays pitwall_mcp.
+module-name = "pitwall_mcp"
 
 # ---------------------------------------------------------------------------
 # Tasks: uv run poe <task>   (works the same on Windows, macOS and Linux)
