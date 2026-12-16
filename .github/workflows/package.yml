@@ -36,7 +36,10 @@ jobs:
           /tmp/smoke/bin/python -I -c "
           import pitwall_mcp
           from pitwall_mcp.server import create_server
+          from pitwall_mcp.strategy.backtest import load_priors
           assert pitwall_mcp.__version__ == '$expected', pitwall_mcp.__version__
+          priors, pit_loss = load_priors()  # the data file ships inside the wheel
+          assert set(priors.params) == {'SOFT', 'MEDIUM', 'HARD'} and pit_loss.green_s
           print('pitwall_mcp', pitwall_mcp.__version__, 'installs and imports from the wheel')
           "
 

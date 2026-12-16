@@ -6,6 +6,33 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- Strategy model (PW-14) in `pitwall_mcp.strategy`:
+  - a lap-time model per race (driver pace, compound offset and degradation, fuel effect)
+    fitted with robust least squares, with priors from the same circuit and from the package
+    where a race has too little of a compound;
+  - pit loss per race and condition (green, VSC, SC) measured from real stops;
+  - a deterministic simulator for any stint plan, and a comparison with the real strategy
+    that estimates the finishing position;
+  - a backtest (held-out stints, race replays, pit-loss stability) with a CLI and report.
+- `Strategy` service with cached fits, the basis of PW-15's MCP tools.
+- `uv run poe backtest`, `docs/backtest.md` and the shipped `strategy/priors.json`.
+- numpy as a dependency.
+- ADR 6.
+
+### Changed
+
+- The build backend accepts uv_build up to 0.13.
+
+### Data handling
+
+- Open-ended neutralisations in the timing data end where the field is back to racing pace.
+- Laps where the whole field is more than 7% off pace (damp track, unflagged incidents) and
+  red-flag laps are excluded from fitting.
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed
@@ -73,7 +100,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - The template's HTTP API, health service and clock.
 
-[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Dawoodikram482/pitwall-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Dawoodikram482/pitwall-mcp/releases/tag/v0.1.0
