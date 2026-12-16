@@ -123,13 +123,18 @@ Gather first:
 2. gap_history for the drivers whose result changed through strategy: compare their position
    and gap before and after their stops, and around every safety car or VSC.
 3. compare_drivers for the podium{focus_tools}.
+4. pit_loss for what a stop cost under green and under neutralisations.
+5. simulate_strategy for each key decision you judge: the obvious alternative (stopping a
+   few laps earlier or later, one stop fewer or more, the other compound) against what the
+   driver really did.
 
 Then write, in this order:
 - **Headline**: one sentence on what decided the race.
 - **Result**: the podium and the biggest gains and losses from the grid.
 - **How it unfolded**: the race in 3 to 5 short paragraphs, lap by lap where it matters.
 - **Strategy verdicts**: for each key decision (an early or late stop, an undercut, stopping
-  under a VSC, a one-stop against a two-stop), say whether it worked and show the numbers.
+  under a VSC, a one-stop against a two-stop), say whether it worked, with the time difference
+  simulate_strategy found and its main caveat.
 {focus_section}- **Pace**: median clean-lap pace of the front runners.
 
 Rules:

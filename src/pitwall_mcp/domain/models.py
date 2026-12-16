@@ -283,3 +283,126 @@ class SessionBrief(Output):
     stints: StintList
     fastest_lap: FastestLap | None
     weather: WeatherSummary | None
+
+
+# --- strategy tools ----------------------------------------------------------------------------
+
+DryCompound = Literal["SOFT", "MEDIUM", "HARD"]
+
+
+class StintInput(BaseModel):
+    """One stint of a plan to simulate."""
+
+    model_config = ConfigDict(frozen=True)
+
+    compound: DryCompound = Field(description="SOFT, MEDIUM or HARD. Wet tyres are not modelled.")
+    laps: int = Field(ge=1, le=100, description="Laps on this set, including the in-lap of a stop.")
+    tyre_age_at_start: int | None = Field(
+        default=None,
+        ge=0,
+        le=60,
+        description="Laps already on the set. Omit for a new set; for the first stint, omitting keeps "
+        "the age of the set the driver really started on, when the compound matches.",
+    )
+
+
+class PitLossSummary(Output):
+    """Time lost to one pit stop, per track condition, in seconds."""
+
+    green_s: float | None = Field(description="Under green flag.")
+    vsc_s: float | None = Field(description="Under a virtual safety car.")
+    sc_s: float | None = Field(description="Under a safety car.")
+    source: str = Field(description="Where the numbers come from.")
+
+
+class StopLossInfo(Output):
+    """One measured stop."""
+
+    driver: str
+    lap: int = Field(description="The in-lap.")
+    condition: str = Field(description="green, VSC or SC.")
+    loss_s: float = Field(description="Time lost against not stopping, in seconds.")
+
+
+class PitLossResult(Output):
+    """What a pit stop costs in this race, measured from its real stops."""
+
+    session: SessionSummary
+    measured: PitLossSummary = Field(description="Medians of this race's own stops (None: too few stops).")
+    used: PitLossSummary = Field(
+        description="What simulate_strategy uses: the race's own numbers, gaps filled from the circuit's "
+        "other races and then the median of all races."
+    )
+    circuit_history: PitLossSummary | None = Field(description="The same circuit in other seasons, if any.")
+    stops_measured: dict[str, int] = Field(description="Number of measured stops per condition.")
+    stops: list[StopLossInfo] = Field(description="The measured stops, cheapest first (at most 40).")
+    notes: list[str]
+
+
+class SimulatedStintInfo(Output):
+    """A stint as simulated."""
+
+    compound: str
+    lap_start: int
+    lap_end: int
+    laps: int
+    tyre_age_at_start: int
+    time_s: float = Field(description="Total time of the stint's laps, without stop losses.")
+
+
+class SimulatedStopInfo(Output):
+    """A stop as simulated."""
+
+    lap: int = Field(description="The in-lap.")
+    condition: str = Field(
+        description="green, VSC, SC, red flag, or 'as in the race' when reusing the real stop."
+    )
+    loss_s: float
+
+
+class PlanResult(Output):
+    """One plan simulated over the full race distance."""
+
+    stints: list[SimulatedStintInfo]
+    stops: list[SimulatedStopInfo]
+    total_s: float = Field(description="Simulated race time in seconds.")
+    strategy: str = Field(description='Compact form, e.g. "SOFT 1-28, MEDIUM 29-62".')
+
+
+class CompoundUsed(Output):
+    """The tyre parameters the simulation used."""
+
+    compound: str
+    offset_s: float = Field(description="Pace of a new set against a new medium (negative is faster).")
+    degradation_s_per_lap: float = Field(description="Seconds lost per lap of tyre age.")
+    source: str = Field(
+        description='"race" when fitted from this race; otherwise where the values came from.'
+    )
+
+
+class StrategySimulation(Output):
+    """An alternative plan against what the driver really did, from the deterministic model."""
+
+    session: SessionSummary
+    driver: str
+    alternative: PlanResult
+    actual: PlanResult = Field(description="The driver's real strategy, simulated with the same model.")
+    delta_s: float = Field(description="alternative - actual in seconds; negative means the plan is faster.")
+    verdict: str = Field(description="One sentence summarising the comparison.")
+    real_race_time_s: float | None = Field(
+        description="Sum of the driver's real lap times, if they finished."
+    )
+    model_error_s: float | None = Field(
+        description="Simulated actual minus real race time: how well the model replays this driver's race."
+    )
+    estimated_race_time_s: float | None = Field(description="Real race time plus delta_s.")
+    estimated_position: int | None = Field(description="Against the other cars' real race times.")
+    real_position: int | None
+    estimated_gap_to_leader_s: float | None = Field(
+        description="Estimated race time minus the fastest other finisher's real time "
+        "(negative: ahead of all)."
+    )
+    fuel_s_per_lap: float = Field(description="Fuel and track effect per lap used by the model.")
+    compounds: list[CompoundUsed]
+    pit_loss: PitLossSummary
+    notes: list[str] = Field(description="Assumptions and warnings to repeat when quoting the result.")

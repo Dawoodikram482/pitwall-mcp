@@ -1,6 +1,6 @@
 [project]
 name = "pitwall-f1-mcp"
-version = "0.4.0"
+version = "0.5.0"
 description = "Pit Wall: an MCP server with typed, read-only tools, resources and a race debrief prompt over Formula 1 session data"
 readme = "README.md"
 license = "MIT"

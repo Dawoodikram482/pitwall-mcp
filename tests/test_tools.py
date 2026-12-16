@@ -34,10 +34,18 @@ async def error(client: Client, tool: str, **arguments: Any) -> str:
 # --- schemas ---------------------------------------------------------------------------
 
 
-async def test_the_five_tools_are_listed_with_schemas_and_descriptions(client: Client) -> None:
+async def test_the_seven_tools_are_listed_with_schemas_and_descriptions(client: Client) -> None:
     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
 
-    assert set(tools) == {"list_sessions", "get_results", "get_stints", "gap_history", "compare_drivers"}
+    assert set(tools) == {
+        "list_sessions",
+        "get_results",
+        "get_stints",
+        "gap_history",
+        "compare_drivers",
+        "pit_loss",
+        "simulate_strategy",
+    }
     for tool in tools.values():
         assert tool.description
         assert tool.output_schema is not None

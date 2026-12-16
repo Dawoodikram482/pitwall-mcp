@@ -26,8 +26,18 @@ from pitwall_mcp import __version__
 from pitwall_mcp.catalog import DATABASE_DOWN, DataSource, register
 from pitwall_mcp.config import Settings, get_settings
 from pitwall_mcp.domain.errors import F1DataError
-from pitwall_mcp.domain.models import DriverComparison, GapHistory, SessionList, SessionResults, StintList
+from pitwall_mcp.domain.models import (
+    DriverComparison,
+    GapHistory,
+    PitLossResult,
+    SessionList,
+    SessionResults,
+    StintInput,
+    StintList,
+    StrategySimulation,
+)
 from pitwall_mcp.services.f1_data import F1Data
+from pitwall_mcp.services.strategy import Strategy
 
 log = get_logger(__name__)
 T = TypeVar("T")
@@ -38,6 +48,9 @@ Start with list_sessions to find a session_key (filter by year, event and sessio
 use get_results, get_stints, gap_history or compare_drivers. Drivers can be given by number
 ("4") or three-letter code ("NOR"). Times are in seconds; laps start at 1. Quote the numbers
 these tools return rather than estimating them.
+For "what if" questions use simulate_strategy (a deterministic model fitted to the race; never
+estimate race times yourself) and pit_loss for what a stop costs under green, VSC or SC. Repeat
+the notes they return when you quote them: the model ignores traffic and track position.
 Resources give context to read first: pitwall://coverage (what data exists),
 pitwall://seasons/{year}, pitwall://sessions/{session_key} and pitwall://circuits/{circuit}.
 The race_debrief prompt writes a grounded post-race debrief."""
@@ -83,6 +96,15 @@ def create_server(data: F1Data | None = None, settings: Settings | None = None) 
         instructions=INSTRUCTIONS,
         lifespan=lifespan,
     )
+
+    strategies: dict[int, Strategy] = {}
+
+    def strategy_for(f1: F1Data) -> Strategy:
+        """One Strategy (with its caches of fitted races) per data source, created on first use."""
+        if id(f1) not in strategies:
+            strategies.clear()
+            strategies[id(f1)] = Strategy(f1)
+        return strategies[id(f1)]
 
     async def run(ctx: Context, tool: str, query: Callable[[F1Data], T]) -> T:
         """Run a blocking query in a worker thread and turn known failures into tool errors."""
@@ -184,6 +206,44 @@ def create_server(data: F1Data | None = None, settings: Settings | None = None) 
         tyre strategy.
         """
         return await run(ctx, "compare_drivers", lambda f1: f1.compare_drivers(session_key, drivers))
+
+    @server.tool(annotations=READ_ONLY)
+    async def pit_loss(ctx: Context, session_key: SessionKey) -> PitLossResult:
+        """What a pit stop cost in a race or sprint, under green flag, VSC and safety car.
+
+        Measured from the race's real stops over the in-lap and out-lap, against not stopping.
+        Returns the race's own medians, the values simulate_strategy uses (gaps filled from the
+        circuit's other seasons, then all races), the circuit's history and the measured stops.
+        """
+        return await run(ctx, "pit_loss", lambda f1: strategy_for(f1).pit_loss_result(session_key))
+
+    @server.tool(annotations=READ_ONLY)
+    async def simulate_strategy(
+        ctx: Context,
+        session_key: SessionKey,
+        driver: Driver,
+        stints: Annotated[
+            list[StintInput],
+            Field(
+                description="The plan, in order; laps must add up to the race distance. "
+                'E.g. [{"compound": "SOFT", "laps": 28}, {"compound": "MEDIUM", "laps": 34}].',
+                min_length=1,
+                max_length=5,
+            ),
+        ],
+    ) -> StrategySimulation:
+        """Simulate a different tyre strategy for a driver in a dry race, against what they did.
+
+        Deterministic: a lap-time model fitted to this race (driver pace, compound offset and
+        degradation, fuel), the race's real neutralisations and measured pit losses. Returns the
+        time difference (negative = the plan is faster), an estimated finishing position against
+        the other cars' real races, the parameters used and where they came from, and notes that
+        must be repeated with the result. Traffic and track position are not modelled. Use
+        get_stints first to see the real strategy and the race distance.
+        """
+        return await run(
+            ctx, "simulate_strategy", lambda f1: strategy_for(f1).simulation(session_key, driver, stints)
+        )
 
     async def health(_: Request) -> JSONResponse:
         """Liveness for the HTTP transport (Docker and Cloud Run health checks)."""
