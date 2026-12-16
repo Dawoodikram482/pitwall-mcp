@@ -1,6 +1,7 @@
 # pitwall-mcp
 
 [![CI](https://github.com/Dawoodikram482/pitwall-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Dawoodikram482/pitwall-mcp/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pitwall-f1-mcp)](https://pypi.org/project/pitwall-f1-mcp/)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 ![mypy strict](https://img.shields.io/badge/mypy-strict-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
@@ -16,7 +17,7 @@ agent) typed, read-only tools over the session data that
 | --- | --- | --- |
 | PW-11 | Data tools: sessions, results, stints, gap history, driver comparison | Done (0.1.0) |
 | PW-12 | Resources, the race debrief prompt and argument completion | Done (0.2.0) |
-| PW-13 | Publishing to PyPI and GHCR | Next |
+| PW-13 | Published to PyPI (`pitwall-f1-mcp`) and GHCR | Done (0.3.0) |
 
 ## Tools
 
@@ -61,6 +62,19 @@ strategy verdicts and pace, using only numbers from tool results.
 Arguments complete as you type: circuits, seasons and race session keys for the resources;
 race names and, once a race is chosen, its drivers for the prompt.
 
+## Install
+
+| From | Command |
+| --- | --- |
+| PyPI | `pip install pitwall-f1-mcp`, or run it without installing: `uvx --from pitwall-f1-mcp pitwall-mcp` |
+| Docker (GHCR) | `docker pull ghcr.io/dawoodikram482/pitwall-mcp:latest` |
+| Source | Clone this repository and follow the Quickstart |
+
+On PyPI the package is **pitwall-f1-mcp** (the name pitwall-mcp belongs to an unrelated
+project); the command is `pitwall-mcp` and the import name `pitwall_mcp`. Every way needs a
+database filled by [pitwall-ingest](https://github.com/Dawoodikram482/pitwall-ingest) and
+its URL in `DATABASE_URL`.
+
 ## Quickstart
 
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and a database filled
@@ -76,28 +90,50 @@ uv run pitwall-mcp --http     # streamable HTTP on http://127.0.0.1:8000/mcp
 
 ### Read-only database role
 
-Create the role once with [`sql/read_only_role.sql`](sql/read_only_role.sql) (in Neon: SQL
-Editor) and use it in `DATABASE_URL`. The server also runs every query in a read-only
-transaction with a statement timeout, so this role is the second lock, not the only one.
+Give the server its own login that can only read. The server already runs every query in a
+read-only transaction with a statement timeout; the role is the second lock.
+
+Create it **with SQL**, in your database's SQL editor (in Neon: SQL Editor, on the database
+pitwall-ingest uses), using [`sql/read_only_role.sql`](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/sql/read_only_role.sql). Do not
+create it in Neon's dashboard: Neon makes dashboard roles members of `neon_superuser`, which
+can write to every table. The script ends with a check that must show `can_read = true`
+and `can_delete = false`. Then use the role in `DATABASE_URL`.
 
 ### Claude Desktop
 
-Add the server to `claude_desktop_config.json` (Settings → Developer → Edit Config), with
-the absolute path of this folder, then restart Claude Desktop:
+Add the server to `claude_desktop_config.json` (Settings → Developer → Edit Config), then
+quit Claude Desktop from the tray icon and start it again. Use the **full path** of `uv` or
+`uvx` (PowerShell: `(Get-Command uv).Source`, with `/` instead of `\`): Claude Desktop does
+not always see the same `PATH` as your terminal.
+
+From a clone of this repository (the URL stays in the clone's `.env`):
 
 ```json
 {
   "mcpServers": {
     "pitwall": {
-      "command": "uv",
+      "command": "C:/Users/you/.local/bin/uv.exe",
       "args": ["run", "--directory", "C:/path/to/pitwall-mcp", "pitwall-mcp"]
     }
   }
 }
 ```
 
-`DATABASE_URL` comes from the `.env` in that folder. Then ask, for example: "Why did Hamilton
-lose places in the 2026 Singapore Grand Prix?"
+From PyPI, without a clone (the URL goes in the config, so use the read-only role):
+
+```json
+{
+  "mcpServers": {
+    "pitwall": {
+      "command": "C:/Users/you/.local/bin/uvx.exe",
+      "args": ["--from", "pitwall-f1-mcp", "pitwall-mcp"],
+      "env": { "DATABASE_URL": "postgresql+psycopg://pitwall_reader:...@.../...?sslmode=require" }
+    }
+  }
+}
+```
+
+Then ask, for example: "Why did Hamilton lose places in the 2026 Singapore Grand Prix?"
 
 The debrief prompt and the resources are in the chat box's attach (**+**) menu, under
 pitwall: pick `race_debrief`, type the race (it completes as you type) and send. A circuit
@@ -112,11 +148,24 @@ uv run poe inspect            # needs Node.js; opens the Inspector in the browse
 ### Docker
 
 The image serves streamable HTTP on port 8000 at `/mcp`, with `/health` for health checks.
+Each release is pushed to GitHub Container Registry as `<version>`, `<major>.<minor>` and
+`latest`.
 
 ```bash
+docker run --rm -p 8000:8000 --env-file .env ghcr.io/dawoodikram482/pitwall-mcp:latest
+
+# or build it yourself
 docker build -t pitwall-mcp .
-docker run --rm -p 8000:8000 --env-file .env -e HOST=0.0.0.0 pitwall-mcp
+docker run --rm -p 8000:8000 --env-file .env pitwall-mcp
 ```
+
+## Releases
+
+Bump `version` in `pyproject.toml` and add a matching section to `CHANGELOG.md` in the same
+pull request. Merging it tags `v<version>`, publishes the release notes, builds and verifies
+the package (also done on every pull request), publishes it to PyPI with trusted publishing
+(no token stored) and pushes the Docker image to GHCR. See
+[ADR 5](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0005-publish-to-pypi-and-ghcr.md).
 
 ## Tasks
 
@@ -173,11 +222,12 @@ Copy `.env.example` to `.env` and adjust. `.env` is git-ignored.
 
 ## Design decisions
 
-- [ADR 1: Record architecture decisions](docs/adr/0001-record-architecture-decisions.md)
-- [ADR 2: Use poethepoet as the task runner](docs/adr/0002-poethepoet-task-runner.md)
-- [ADR 3: A small set of typed, read-only MCP tools](docs/adr/0003-typed-read-only-mcp-tools.md)
-- [ADR 4: Markdown resources and a prompt that embeds them](docs/adr/0004-markdown-resources-and-debrief-prompt.md)
+- [ADR 1: Record architecture decisions](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0001-record-architecture-decisions.md)
+- [ADR 2: Use poethepoet as the task runner](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0002-poethepoet-task-runner.md)
+- [ADR 3: A small set of typed, read-only MCP tools](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0003-typed-read-only-mcp-tools.md)
+- [ADR 4: Markdown resources and a prompt that embeds them](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0004-markdown-resources-and-debrief-prompt.md)
+- [ADR 5: Publish to PyPI and GHCR](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/docs/adr/0005-publish-to-pypi-and-ghcr.md)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/LICENSE)
