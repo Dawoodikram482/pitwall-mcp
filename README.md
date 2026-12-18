@@ -133,10 +133,7 @@ uv run pitwall-mcp --http     # streamable HTTP on http://127.0.0.1:8000/mcp
 Give the server its own login that can only read. The server already runs every query in a
 read-only transaction with a statement timeout; the role is the second lock.
 
-Create it **with SQL**, in your database's SQL editor (in Neon: SQL Editor, on the database
-pitwall-ingest uses), using [`sql/read_only_role.sql`](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/sql/read_only_role.sql). Do not
-create it in Neon's dashboard: Neon makes dashboard roles members of `neon_superuser`, which
-can write to every table. The script ends with a check that must show `can_read = true`
+Create it **with SQL**, in your database's SQL editor using [`sql/read_only_role.sql`](https://github.com/Dawoodikram482/pitwall-mcp/blob/main/sql/read_only_role.sql). The script ends with a check that must show `can_read = true`
 and `can_delete = false`. Then use the role in `DATABASE_URL`.
 
 ### Claude Desktop
