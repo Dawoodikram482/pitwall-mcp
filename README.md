@@ -33,7 +33,7 @@ drivers as a number (`"44"`) or a three-letter code (`"HAM"`, any case).
 | `get_results` | `session_key` | Classification with grid, gap to the winner and status; safety car and VSC periods |
 | `get_stints` | `session_key`, optional `driver` | Tyre stints (compound, laps, tyre age) and pit stops per driver |
 | `gap_history` | `session_key`, `driver`, optional `reference_driver`, `from_lap`, `to_lap` | Per lap: position, gap to the leader or the reference, lap time, compound, pit and safety car flags (at most `MAX_LAPS_PER_CALL` laps) |
-| `compare_drivers` | `session_key`, `drivers` (2 to 4) | Grid and finish, best lap, median clean-lap pace, stops, pit lane time, strategy |
+| `compare_drivers` | `session_key`, `drivers` (2 to 4) | Grid and finish, best lap, median clean-lap pace, stops, pit lane time, strategy; each later driver's gaps to the first (`versus_first`) |
 | `pit_loss` | `session_key` | What a stop cost under green, VSC and SC: the race's own medians, the values the simulator uses (with their sources), the circuit's history and the measured stops |
 | `simulate_strategy` | `session_key`, `driver`, `stints` (1 to 5, each `compound`, `laps`, optional `tyre_age_at_start`) | The plan against the driver's real strategy: time difference, a one-line verdict, estimated finishing position, the model parameters used and where they came from, and notes to repeat |
 

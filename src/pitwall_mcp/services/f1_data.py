@@ -42,6 +42,7 @@ from pitwall_mcp.domain.models import (
     SessionSummary,
     StintInfo,
     StintList,
+    VersusFirst,
     WeatherSummary,
 )
 from pitwall_mcp.domain.slugs import slugify
@@ -417,7 +418,14 @@ class F1Data:
                     or "no stint data",
                 )
             )
-        return DriverComparison(session=session, drivers=summaries, clean_lap_definition=CLEAN_LAP_DEFINITION)
+        first = summaries[0]
+        compared = [first, *(s.model_copy(update={"versus_first": versus(s, first)}) for s in summaries[1:])]
+        return DriverComparison(
+            session=session,
+            reference_driver=first.driver,
+            drivers=compared,
+            clean_lap_definition=CLEAN_LAP_DEFINITION,
+        )
 
     # ------------------------------------------------------------------ resources
 
@@ -910,3 +918,26 @@ def _match_circuit(wanted: str, refs: dict[int, CircuitRef]) -> int:
             raise InvalidRequestError(f"'{wanted}' matches several circuits: {options}. Pick one.")
     options = ", ".join(sorted(ref.slug for ref in refs.values()))
     raise NotFoundError(f"No circuit '{wanted}' in the database. Circuits: {options}.")
+
+
+def versus(driver: DriverSummary, reference: DriverSummary) -> VersusFirst:
+    """``driver`` minus ``reference`` for each comparable figure; None where either is missing.
+
+    Computed here so a model quoting the comparison never subtracts itself (the strategist's
+    grounding check rejects numbers it calculated).
+    """
+
+    def gap(a: float | None, b: float | None) -> float | None:
+        return round(a - b, 3) if a is not None and b is not None else None
+
+    def places(a: int | None, b: int | None) -> int | None:
+        return a - b if a is not None and b is not None else None
+
+    return VersusFirst(
+        driver=reference.driver,
+        median_clean_lap_delta_s=gap(driver.median_clean_lap_s, reference.median_clean_lap_s),
+        best_lap_delta_s=gap(driver.best_lap_s, reference.best_lap_s),
+        total_pit_lane_delta_s=gap(driver.total_pit_lane_s, reference.total_pit_lane_s),
+        finish_position_delta=places(driver.finish_position, reference.finish_position),
+        grid_position_delta=places(driver.grid_position, reference.grid_position),
+    )

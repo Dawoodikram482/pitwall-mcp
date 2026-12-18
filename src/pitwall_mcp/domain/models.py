@@ -142,6 +142,29 @@ class GapHistory(Output):
     truncated: bool = Field(description="True when the lap range was cut to the maximum per call.")
 
 
+class VersusFirst(Output):
+    """One driver's gaps to the first driver compared: this driver minus the first.
+
+    Negative means quicker (less time) or ahead (a smaller position number).
+    """
+
+    driver: str = Field(description="The first driver compared, the reference.")
+    median_clean_lap_delta_s: float | None = Field(
+        default=None, description="Median clean lap minus the reference's; negative = quicker."
+    )
+    best_lap_delta_s: float | None = Field(default=None, description="Best lap minus the reference's.")
+    total_pit_lane_delta_s: float | None = Field(
+        default=None,
+        description="Total pit lane time minus the reference's; negative = less time in the lane.",
+    )
+    finish_position_delta: int | None = Field(
+        default=None, description="Finish position minus the reference's; negative = finished ahead."
+    )
+    grid_position_delta: int | None = Field(
+        default=None, description="Grid position minus the reference's; negative = started ahead."
+    )
+
+
 class DriverSummary(Output):
     """One driver's race in numbers."""
 
@@ -162,12 +185,16 @@ class DriverSummary(Output):
     pit_stops: int
     total_pit_lane_s: float | None = Field(default=None, description="Sum of pit lane times.")
     strategy: str = Field(description='Compounds with lap ranges, e.g. "MEDIUM 1-24, HARD 25-62".')
+    versus_first: VersusFirst | None = Field(
+        default=None, description="Gaps to the first driver compared; null for the first driver itself."
+    )
 
 
 class DriverComparison(Output):
     """Side-by-side numbers for two to four drivers in one session."""
 
     session: SessionSummary
+    reference_driver: str = Field(description="The first driver given; every versus_first gap is to them.")
     drivers: list[DriverSummary]
     clean_lap_definition: str = Field(description="Which laps count as clean for the median pace.")
 
