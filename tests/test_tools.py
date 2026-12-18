@@ -200,6 +200,24 @@ async def test_compare_drivers_side_by_side(client: Client) -> None:
     assert "safety car" in comparison["clean_lap_definition"]
 
 
+async def test_compare_drivers_reports_gaps_to_the_first_driver(client: Client) -> None:
+    comparison = await call(client, "compare_drivers", session_key=SINGAPORE, drivers=["VER", "LEC", "HAM"])
+    ver, lec, ham = comparison["drivers"]
+
+    assert comparison["reference_driver"] == "VER"
+    assert ver["versus_first"] is None
+    for other in (lec, ham):
+        gaps = other["versus_first"]
+        assert gaps["driver"] == "VER"
+        assert gaps["median_clean_lap_delta_s"] == round(
+            other["median_clean_lap_s"] - ver["median_clean_lap_s"], 3
+        )
+        assert gaps["best_lap_delta_s"] == round(other["best_lap_s"] - ver["best_lap_s"], 3)
+        assert gaps["finish_position_delta"] == other["finish_position"] - ver["finish_position"]
+        assert gaps["grid_position_delta"] == other["grid_position"] - ver["grid_position"]
+    assert ham["versus_first"]["finish_position_delta"] == 5  # P6 against P1
+
+
 # --- errors ----------------------------------------------------------------------------
 
 

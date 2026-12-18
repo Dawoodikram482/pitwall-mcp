@@ -203,7 +203,9 @@ def create_server(data: F1Data | None = None, settings: Settings | None = None) 
         """Compare two to four drivers in one session side by side.
 
         Grid and finish, best lap, median clean-lap pace, pit stops, total pit lane time and
-        tyre strategy.
+        tyre strategy. Every driver after the first has versus_first: its gaps to the first
+        driver (median clean lap, best lap, pit lane time, finish and grid places; negative =
+        quicker or ahead). Quote those gaps instead of subtracting.
         """
         return await run(ctx, "compare_drivers", lambda f1: f1.compare_drivers(session_key, drivers))
 

@@ -6,6 +6,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- `compare_drivers` reports gaps (PW-35): every driver after the first has `versus_first`,
+  its median clean lap, best lap, pit lane time, finish and grid places minus the first
+  driver's (negative = quicker or ahead), and the result names `reference_driver`. A model
+  comparing drivers can quote the gap instead of subtracting, which the strategist's
+  grounding check rejects. The tool description says so.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
