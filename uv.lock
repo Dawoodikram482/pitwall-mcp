@@ -1027,11 +1027,12 @@ wheels = [
 
 [[package]]
 name = "pitwall-f1-mcp"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "." }
 dependencies = [
     { name = "agent-avenger-core" },
     { name = "anyio" },
+    { name = "httpx" },
     { name = "mcp" },
     { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
@@ -1055,6 +1056,7 @@ dev = [
 requires-dist = [
     { name = "agent-avenger-core", specifier = ">=0.4.0" },
     { name = "anyio", specifier = ">=4.15.1" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },

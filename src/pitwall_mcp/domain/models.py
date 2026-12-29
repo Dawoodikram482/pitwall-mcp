@@ -433,3 +433,16 @@ class StrategySimulation(Output):
     compounds: list[CompoundUsed]
     pit_loss: PitLossSummary
     notes: list[str] = Field(description="Assumptions and warnings to repeat when quoting the result.")
+
+
+class SqlAnswer(Output):
+    """The answer to a free-form question, from one generated, checked, read-only SQL query."""
+
+    question: str
+    sql: str = Field(description="The query that produced the rows; show it when asked how.")
+    columns: list[str]
+    rows: list[list[str | int | float | bool | None]] = Field(description="The rows, in the query's order.")
+    row_count: int
+    truncated: bool = Field(description="True when there were more rows than returned.")
+    backend: str = Field(description='Which model wrote the query: "finetuned" (local) or "groq".')
+    notes: list[str] = Field(description="Repeat these when you quote the answer.")
