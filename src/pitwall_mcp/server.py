@@ -32,10 +32,12 @@ from pitwall_mcp.domain.models import (
     PitLossResult,
     SessionList,
     SessionResults,
+    SqlAnswer,
     StintInput,
     StintList,
     StrategySimulation,
 )
+from pitwall_mcp.services.ask_sql import SqlAsker
 from pitwall_mcp.services.f1_data import F1Data
 from pitwall_mcp.services.strategy import Strategy
 
@@ -53,7 +55,10 @@ estimate race times yourself) and pit_loss for what a stop costs under green, VS
 the notes they return when you quote them: the model ignores traffic and track position.
 Resources give context to read first: pitwall://coverage (what data exists),
 pitwall://seasons/{year}, pitwall://sessions/{session_key} and pitwall://circuits/{circuit}.
-The race_debrief prompt writes a grounded post-race debrief."""
+The race_debrief prompt writes a grounded post-race debrief.
+For a question none of these tools covers (rankings across a season, counts, "who most
+often..."), ask_sql answers it with one checked, read-only SQL query; prefer the specific
+tools when they fit, and repeat its notes."""
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
@@ -66,9 +71,17 @@ def make_engine(settings: Settings) -> Engine:
     return create_engine(str(settings.database_url), pool_pre_ping=True, pool_size=5, max_overflow=5)
 
 
-def create_server(data: F1Data | None = None, settings: Settings | None = None) -> MCPServer[F1Data]:
-    """Build the MCP server. Tests pass ``data``; otherwise it connects using the settings."""
+def create_server(
+    data: F1Data | None = None, settings: Settings | None = None, asker: SqlAsker | None = None
+) -> MCPServer[F1Data]:
+    """Build the MCP server. Tests pass ``data`` and ``asker``; otherwise they come from the settings."""
     settings = settings or get_settings()
+    if asker is None and settings.pitwall_sql_url:
+        asker = SqlAsker(
+            settings.pitwall_sql_url,
+            token=settings.pitwall_sql_token.get_secret_value(),
+            timeout_s=settings.ask_sql_timeout_s,
+        )
     source = DataSource()
 
     @asynccontextmanager
@@ -246,6 +259,32 @@ def create_server(data: F1Data | None = None, settings: Settings | None = None) 
         return await run(
             ctx, "simulate_strategy", lambda f1: strategy_for(f1).simulation(session_key, driver, stints)
         )
+
+    @server.tool(annotations=READ_ONLY)
+    async def ask_sql(
+        question: Annotated[
+            str,
+            Field(
+                description='A question about the data in plain words, e.g. "Who led the most laps '
+                'at Monaco in 2025?". Name the season, event and drivers (codes) it is about.',
+                min_length=3,
+                max_length=500,
+            ),
+        ],
+    ) -> SqlAnswer:
+        """Answer a question the other tools do not cover, with one generated read-only SQL query.
+
+        A text-to-SQL model writes the query, which is checked (one SELECT on the Pit Wall
+        tables) and run read-only with a timeout and a row cap. Returns the rows, the SQL and
+        which model wrote it. Slower than the other tools (seconds): use them when they fit.
+        """
+        if asker is None:
+            raise ToolError("ask_sql is not set up here (no PITWALL_SQL_URL); use the other tools instead.")
+        try:
+            return await asker.ask(question)
+        except F1DataError as exc:
+            log.info("tool refused", tool="ask_sql", reason=str(exc))
+            raise ToolError(str(exc)) from exc
 
     async def health(_: Request) -> JSONResponse:
         """Liveness for the HTTP transport (Docker and Cloud Run health checks)."""

@@ -21,6 +21,7 @@ agent) typed, read-only tools over the session data that
 | PW-14 | Strategy model: tyre degradation and pit loss fitted from data, backtested | Done (0.4.0) |
 | PW-15 | MCP tools `pit_loss` and `simulate_strategy` on top of the model | Done (0.5.0) |
 | PW-16 | Evaluation set: 40 strategy questions from real races | Next |
+| PW-26 | `ask_sql`: free-form questions through pitwall-sql's text-to-SQL service | Done (0.7.0) |
 
 ## Tools
 
@@ -36,6 +37,15 @@ drivers as a number (`"44"`) or a three-letter code (`"HAM"`, any case).
 | `compare_drivers` | `session_key`, `drivers` (2 to 4) | Grid and finish, best lap, median clean-lap pace, stops, pit lane time, strategy; each later driver's gaps to the first (`versus_first`) |
 | `pit_loss` | `session_key` | What a stop cost under green, VSC and SC: the race's own medians, the values the simulator uses (with their sources), the circuit's history and the measured stops |
 | `simulate_strategy` | `session_key`, `driver`, `stints` (1 to 5, each `compound`, `laps`, optional `tyre_age_at_start`) | The plan against the driver's real strategy: time difference, a one-line verdict, estimated finishing position, the model parameters used and where they came from, and notes to repeat |
+| `ask_sql` | `question` (plain words, 3 to 500 characters) | For what the other tools do not cover: the rows, the SQL that produced them, which model wrote it (`finetuned` or `groq`), whether rows were cut, and notes to repeat |
+
+`ask_sql` forwards the question to [pitwall-sql](https://github.com/Dawoodikram482/pitwall-sql)'s
+`POST /ask` (`PITWALL_SQL_URL`), where a model writes one query: the fine-tuned 1.5B model in
+llama.cpp first, gpt-oss-120b on Groq as the fallback. The query is checked (one SELECT on the
+Pit Wall tables, no system functions) and run read-only with a timeout and a row cap, as a
+login that cannot write. This server never runs generated SQL itself; without
+`PITWALL_SQL_URL` the tool answers that it is not set up. How the service works:
+[pitwall-sql docs/serving.md](https://github.com/Dawoodikram482/pitwall-sql/blob/main/docs/serving.md).
 
 A clean lap excludes lap 1, pit in and out laps and safety car or VSC laps, so the median is
 real race pace. `simulate_strategy` runs the deterministic strategy model (below), never the
@@ -256,6 +266,9 @@ Copy `.env.example` to `.env` and adjust. `.env` is git-ignored.
 | `DATABASE_URL` | local `pitwall` | Postgres URL, ideally the read-only role |
 | `MAX_LAPS_PER_CALL` | `100` | Most laps `gap_history` returns per call (1 to 200) |
 | `STATEMENT_TIMEOUT_MS` | `5000` | Longest a query may run |
+| `PITWALL_SQL_URL` | empty (tool off) | pitwall-sql's service for `ask_sql`, e.g. `http://127.0.0.1:8090` (compose: `http://sql:8000`) |
+| `PITWALL_SQL_TOKEN` | empty | Its `ASK_API_TOKEN`, when it has one |
+| `ASK_SQL_TIMEOUT_S` | `90` | Longest `ask_sql` waits (a CPU model and a fallback) |
 | `HOST` | `127.0.0.1` (Docker: `0.0.0.0`) | Address the HTTP transport binds to |
 | `PORT` | `8000` | Port of the HTTP transport |
 | `LOG_LEVEL`, `LOG_FORMAT` | `INFO`, `console` | Logging from agent-core, always on standard error |

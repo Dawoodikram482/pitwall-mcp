@@ -6,6 +6,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- MCP tool `ask_sql` (PW-26): a free-form question in plain words, answered by pitwall-sql's
+  `POST /ask` (one generated, checked, read-only SQL query; the fine-tuned model first, Groq
+  as the fallback). Returns the rows, the SQL, which model wrote it, whether rows were cut
+  and notes to repeat. The service's refusals, failures and outages come back as tool errors
+  that say what to try instead; a question over 500 characters never leaves the server.
+- Settings `PITWALL_SQL_URL` (empty: the tool says it is not set up), `PITWALL_SQL_TOKEN`
+  and `ASK_SQL_TIMEOUT_S`.
+
+### Changed
+
+- The server instructions send questions the other tools do not cover to `ask_sql`, and
+  ask for the specific tools first.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added
