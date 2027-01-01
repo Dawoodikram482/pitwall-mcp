@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-31
+
+### Added
+
+- The release's Docker image is now built for linux/amd64 and linux/arm64 and pushed
+  to GitHub Container Registry as `ghcr.io/dawoodikram482/pitwall-mcp:<version>`
+  (also `<major>.<minor>` and `latest`), for the always-on stack on the Oracle Ampere VM
+  (PW-28).
+
 ## [0.7.0] - 2026-12-29
 
 ### Added
