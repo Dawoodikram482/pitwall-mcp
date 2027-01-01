@@ -5,8 +5,8 @@ name: Release
 # GitHub release with that section as the notes, then:
 #   - builds and verifies the package, attaches it to the release and publishes it to PyPI
 #     (pitwall-f1-mcp) with trusted publishing: no API token is stored anywhere;
-#   - builds the Docker image and pushes it to GitHub Container Registry
-#     (ghcr.io/<owner>/pitwall-mcp) as <version>, <major>.<minor> and latest.
+#   - builds the Docker image for linux/amd64 and linux/arm64 and pushes it to GitHub
+#     Container Registry (ghcr.io/<owner>/pitwall-mcp) as <version>, <major>.<minor> and latest.
 # Otherwise it does nothing. If a publish job fails, fix the cause and use "Re-run failed
 # jobs" on the run; the tag and release are already done.
 
@@ -117,6 +117,9 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=v${{ needs.release.outputs.version }}
             type=raw,value=latest
 
+      # arm64 for the Oracle Ampere VM (PW-28), amd64 for everything else; QEMU emulates
+      # the one the runner is not.
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
@@ -130,7 +133,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -141,5 +144,5 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          echo "Pushed:" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed (linux/amd64 and linux/arm64):" >> "$GITHUB_STEP_SUMMARY"
           echo "$TAGS" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
